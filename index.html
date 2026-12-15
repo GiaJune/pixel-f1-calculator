@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>像素级 F1 计算器</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#19263c;font:14px system-ui,"Microsoft YaHei",sans-serif}main{width:min(1020px,93%);margin:5vh auto}header,.row,nav{display:flex;align-items:center;gap:12px}header{margin-bottom:25px}h1{font-size:25px;margin:0;letter-spacing:-.6px}h2{font-size:18px;margin:0}small,p,footer{color:#63718a;font-size:13px}header small,.push{margin-left:auto}article{display:grid;grid-template-columns:1.28fr 1fr;gap:20px}form,section,aside{background:white;border:1px solid #dfe5ee;border-radius:20px;padding:28px;box-shadow:0 5px 15px #29386205}nav{background:#eef2f7;border-radius:11px;padding:4px;gap:0}button,input,select{font:inherit;border:1px solid #d7dee8;border-radius:9px;padding:11px;color:inherit;background:white;min-width:0}button,select{cursor:pointer}button:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:default}nav button{flex:1;background:transparent;border:none;color:#5b6881;font-weight:600}nav .on{background:white;color:#2458d5;box-shadow:0 1px 5px #162a4c15}label{display:block;flex:1;min-width:0;font-weight:550;margin-top:20px}input{display:block;width:100%;margin-top:8px;font-weight:400;padding:13px}input:focus{outline:2px solid #88acff}select{padding:7px;margin-top:21px}#save{flex:1;background:#285ae1;color:white;font-weight:bold;border:none;padding:13px}#hint{min-height:21px;margin:12px 0 21px}aside{background:#142747;color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;position:relative;overflow:hidden}aside:before{content:'';position:absolute;inset:0;background:radial-gradient(#6c97c556 1px,transparent 1px) 0 0/16px 16px;mask-image:linear-gradient(135deg,black,transparent 40%,transparent 70%,black)}aside>*{position:relative}aside small{color:#bfd0ed}.ring{border-radius:50%;padding:11px;background:conic-gradient(#5ae3d1 var(--score,0%),#314766 0)}.inner{width:165px;height:165px;border-radius:50%;background:#142747;display:grid;align-content:center;text-align:center;gap:6px}strong{font:700 32px system-ui;letter-spacing:-1px}#metrics{width:100%;justify-content:space-around;text-align:center}b{display:block;font-size:20px;margin-top:4px;font-variant-numeric:tabular-nums}section{margin-top:20px}.scroll{overflow:auto;margin-top:20px}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{padding:13px;background:#f5f7fb;font-weight:500;color:#596984}td{background:white;border-bottom:1px solid #edf0f5;color:#263853}td:nth-child(4){color:#2458d5;font-weight:bold}td button{padding:4px 8px}#empty{text-align:center;padding:20px 0 4px}footer{margin:18px 5px;line-height:1.8}#total{background:#edf3ff;color:#2753c9;border-radius:8px;padding:3px 9px}svg{flex-shrink:0}
+@media(max-width:760px){article{grid-template-columns:1fr}form,section,aside{padding:18px}header small{display:none}main{margin-top:24px}.row{gap:8px}label{font-size:13px}input{padding:10px 7px}h1{font-size:22px}aside{gap:14px}.inner{width:135px;height:135px}strong{font-size:27px}select{font-size:12px;padding:5px}}
+</style>
+<main><header><svg width="38" height="38" viewBox="0 0 38 38"><rect width="38" height="38" rx="10" fill="#285ae1"/><path fill="white" d="M8 8h10v10H8zm0 12h10v10H8zm12 0h10v10H20z"/><path fill="#63edd6" d="M23 5h10v10H23z"/></svg><h1>像素级 F1 计算器</h1><small id="storage">记录保存在当前浏览器</small></header>
+<article><form id="form"><nav><button type="button" class="on" id="rate">指标输入</button><button type="button" id="count">像素计数</button></nav>
+<label>样本名称 <small>（选填）</small><input id="name" placeholder="图像编号或实验名称" maxlength="90"></label>
+<div class="row" id="fields"></div>
+<p id="hint"></p><div class="row"><button id="reset" type="button">重置</button><button id="save">＋ 添加记录</button></div></form>
+<aside><div class="ring"><div class="inner"><small>F1 分数</small><strong id="score" aria-live="polite">—</strong></div></div><div class="row" id="metrics"><div><small>召回率 Recall</small><b id="rec">—</b></div><div><small>精确率 Precision</small><b id="pre">—</b></div></div><small>F1 = 2 × P × R / (P + R)</small></aside></article>
+<section><div class="row"><h2>计算记录</h2><span id="total">0</span><button class="push" id="csv">↓ 导出 CSV</button></div>
+<div class="scroll"><table><thead><tr><th>样本名称</th><th>Recall</th><th>Precision</th><th>F1</th><th>TP / FP / FN</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+<p id="empty">暂无记录，填写数据后点击「添加记录」。</p><p id="avg"></p></section>
+<footer>像素计数按前景类计算。TP 为正确检出的像素，FP 为误检像素，FN 为漏检像素。<br>Recall = TP / (TP + FN)　·　Precision = TP / (TP + FP)　·　分母为 0 时，对应指标记为 0。</footer></main>
+<script>
+const $=id=>document.getElementById(id),key='pixelF1.v1',pct=x=>x==null?'—':(100*x).toFixed(2)+'%';
+let rows=[],counts=false,unit=1,current;
+try{rows=JSON.parse(localStorage.getItem(key)||'[]')}catch{warn()}
+function warn(){$('storage').textContent='浏览器存储不可用，请导出 CSV';$('storage').style.display='block'}
+function setup(c){
+counts=c;
+$('rate').classList.toggle('on',!c);$('count').classList.toggle('on',c);
+$('fields').innerHTML=(c?['TP 正确检出','FP 误检','FN 漏检']:['Recall 召回率','Precision 精确率']).map((label,i)=>'<label>'+label+'<input autocomplete="off" inputmode="'+(c?'numeric':'decimal')+'" placeholder="'+(c?['80','20','10'][i]:unit===1?['0.90','0.80'][i]:['90','80'][i])+'"></label>').join('')+(c?'':'<select aria-label="输入单位" id="unit"><option value="1">小数</option><option value="100">百分比 %</option></select>');
+if(!c){$('unit').value=unit;$('unit').onchange=()=>{let old=unit;unit=+$('unit').value;let values=inputs().map(i=>i.value.trim());setup(false);inputs().forEach((i,j)=>{let v=values[j];i.value=v&&isFinite(+v)?Number((v*unit/old).toPrecision(14)):v});update()}}
+update()
+}
+function inputs(){return [...$('fields').querySelectorAll('input')]}
+function calculate(v,c,u){
+let [a,b,d]=v,r=c?a/(a+d)||0:a/u,p=c?a/(a+b)||0:b/u;
+return {r,p,f:r+p?2*r*p/(r+p):0,n:c?v:[]}
+}
+function update(){
+let values=inputs().map(i=>i.value.trim()),v=values.map(Number);
+let bad=values.some((x,j)=>x&&(counts?!/^\d+$/.test(x)||!Number.isSafeInteger(v[j]):! /^(?:\d+\.?\d*|\.\d+)$/.test(x)||v[j]>unit));
+current=bad||values.includes('')?null:calculate(v,counts,unit);
+$('hint').textContent=counts?'请输入非负整数像素数。':'请输入 0 至 '+unit+' 之间的数值。';
+$('hint').style.color=bad?'#b22b36':'';
+$('save').disabled=!current;
+$('rec').textContent=pct(current?.r);$('pre').textContent=pct(current?.p);$('score').textContent=pct(current?.f);
+document.querySelector('.ring').style.setProperty('--score',(current?.f||0)*100+'%')
+}
+function render(){
+let body=document.querySelector('tbody');body.replaceChildren();
+rows.forEach((x,i)=>{let tr=body.insertRow();[x.name,pct(x.r),pct(x.p),pct(x.f),x.n.join(' / ')||'—'].forEach(t=>tr.insertCell().textContent=t);
+let del=document.createElement('button');del.textContent='删除';del.onclick=()=>{if(confirm('删除这条记录？')){rows.splice(i,1);persist()}};tr.insertCell().append(del)});
+$('empty').hidden=!!rows.length;$('total').textContent=rows.length;$('csv').disabled=!rows.length;
+$('avg').textContent=rows.length?'样本平均 F1（等权）　'+pct(rows.reduce((s,x)=>s+x.f,0)/rows.length):''
+}
+function persist(){try{localStorage.setItem(key,JSON.stringify(rows))}catch{warn()}render()}
+$('form').oninput=update;$('rate').onclick=()=>{if(counts)setup(false)};$('count').onclick=()=>{if(!counts)setup(true)};
+$('reset').onclick=()=>{$('name').value='';setup(counts)};
+$('form').onsubmit=e=>{e.preventDefault();update();if(!current)return;rows.unshift({...current,name:$('name').value.trim()||'样本 '+(rows.length+1)});persist();$('reset').click();$('name').focus()};
+$('csv').onclick=()=>{
+let lines=rows.map(x=>['"'+x.name.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"',x.r,x.p,x.f,...(x.n.length?x.n:['','',''])].join(','));
+let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff样本名称,Recall,Precision,F1,TP,FP,FN\r\n'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='pixel-f1.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+setup(false);render()
+</script></html>
